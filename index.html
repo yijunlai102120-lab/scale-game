@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>找出相同的比例尺 - 數學闖關挑戰</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Noto Sans TC) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 引入 FontAwesome 圖示庫 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 引入 Canvas Confetti 慶祝特效 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #bae6fd 100%);
+            min-height: 100vh;
+            user-select: none;
+        }
+
+        /* 卡片翻轉與選取動畫 */
+        .game-card {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }
+        .game-card:hover:not(.matched) {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .game-card.selected {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            transform: scale(1.03);
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.3);
+        }
+        .game-card.matched {
+            border-color: #10b981;
+            background-color: #ecfdf5;
+            opacity: 0.75;
+            cursor: default;
+            transform: scale(0.98);
+        }
+        .game-card.error {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+            border-color: #ef4444;
+            background-color: #fef2f2;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* 數學分數樣式 */
+        .fraction {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+        .fraction .num {
+            border-bottom: 2px solid currentColor;
+            padding: 0 6px;
+        }
+        .fraction .den {
+            padding: 2px 6px 0;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col justify-between">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/90 backdrop-blur-md shadow-sm sticky top-0 z-30 border-b border-sky-100">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-sky-500 text-white p-2 rounded-xl shadow-sm">
+                    <i class="fa-solid fa-ruler-combined text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black text-slate-800 tracking-wide">找出相同的比例尺</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">單人互動配對闖關挑戰</p>
+                </div>
+            </div>
+
+            <!-- 教師設定與說明按鈕 -->
+            <button onclick="openTeacherModal()" class="flex items-center space-x-2 bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold py-2 px-3 sm:px-4 rounded-xl transition shadow-sm border border-amber-300 text-sm">
+                <i class="fa-solid fa-chalkboard-user"></i>
+                <span>教師設定 / 雲端回傳說明</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要遊戲容器 -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
+
+        <!-- 畫面 1：首頁與學生資料輸入 -->
+        <section id="screen-home" class="bg-white rounded-3xl shadow-xl p-6 sm:p-10 border border-sky-100 max-w-2xl mx-auto w-full transition-all">
+            <div class="text-center mb-8">
+                <span class="inline-block bg-sky-100 text-sky-700 font-bold px-3 py-1 rounded-full text-sm mb-3">
+                    國小數學・比例尺單元
+                </span>
+                <h2 class="text-2xl sm:text-3xl font-black text-slate-800 mb-3">準備好挑戰比例尺配對了嗎？</h2>
+                <p class="text-slate-600 text-sm sm:text-base">
+                    請將<strong>「數值表示法（比值或分數）」</strong>與<strong>「圖示比例尺」</strong>進行正確配對！
+                </p>
+            </div>
+
+            <!-- 學生資料表單 -->
+            <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 mb-8 space-y-4">
+                <h3 class="font-bold text-slate-700 flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-user-pen text-sky-500"></i> 請先填寫闖關者資訊（將顯示於過關成績單上）
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">班級</label>
+                        <input type="text" id="student-class" placeholder="例：6年1班" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">座號</label>
+                        <input type="text" id="student-seat" placeholder="例：05" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">姓名 <span class="text-red-500">*</span></label>
+                        <input type="text" id="student-name" placeholder="請輸入姓名" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm bg-white">
+                    </div>
+                </div>
+                <p id="input-error" class="text-red-500 text-xs font-bold hidden">
+                    <i class="fa-solid fa-circle-exclamation"></i> 請務必填寫「姓名」才能開始挑戰喔！
+                </p>
+            </div>
+
+            <!-- 關卡選擇按鈕 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- 基礎關卡 -->
+                <button onclick="startGame('basic')" class="group relative bg-gradient-to-br from-emerald-400 to-teal-600 hover:from-emerald-500 hover:to-teal-700 text-white rounded-2xl p-6 text-left shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1">
+                    <div class="flex justify-between items-start mb-3">
+                        <span class="bg-white/20 backdrop-blur-sm px-3 py-1 rounded-lg text-xs font-bold">第一階段</span>
+                        <i class="fa-solid fa-seedling text-2xl opacity-80 group-hover:scale-110 transition"></i>
+                    </div>
+                    <h3 class="text-xl font-black mb-1">基礎關卡</h3>
+                    <p class="text-emerald-50 text-xs leading-relaxed">
+                        收錄課本經典 7 組比例尺（如 1:1000、1:500、1/2000 等），熟悉單位換算（公分與公尺）。
+                    </p>
+                </button>
+
+                <!-- 挑戰關卡 -->
+                <button onclick="startGame('challenge')" class="group relative bg-gradient-to-br from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white rounded-2xl p-6 text-left shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1">
+                    <div class="flex justify-between items-start mb-3">
+                        <span class="bg-white/20 backdrop-blur-sm px-3 py-1 rounded-lg text-xs font-bold">第二階段</span>
+                        <i class="fa-solid fa-fire text-2xl opacity-80 group-hover:scale-110 transition"></i>
+                    </div>
+                    <h3 class="text-xl font-black mb-1">挑戰關卡</h3>
+                    <p class="text-indigo-100 text-xs leading-relaxed">
+                        進階 8 組比例尺！包含公里(km)換算、多格數線判讀與易混淆比例，考驗你的細心度！
+                    </p>
+                </button>
+            </div>
+
+            <!-- 雲端連線狀態提示 -->
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <div id="cloud-status-badge" class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span>
+                    <span>雲端回傳狀態：尚未設定老師的雲端網址（將提供圖片下載）</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 畫面 2：遊戲進行區 -->
+        <section id="screen-game" class="hidden space-y-6">
+            <!-- 狀態列 -->
+            <div class="bg-white rounded-2xl shadow-md p-4 flex flex-wrap justify-between items-center gap-4 border border-sky-100">
+                <div class="flex items-center gap-3">
+                    <button onclick="confirmQuit()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-2 rounded-xl text-sm font-bold transition">
+                        <i class="fa-solid fa-arrow-left"></i> 返回
+                    </button>
+                    <div>
+                        <span id="game-level-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700">基礎關卡</span>
+                        <h2 id="game-player-info" class="font-bold text-slate-800 text-sm sm:text-base mt-0.5">6年1班 05號 王小明</h2>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4 sm:gap-6">
+                    <div class="text-center">
+                        <span class="block text-xs text-slate-400 font-bold">配對進度</span>
+                        <span id="game-progress" class="text-lg font-black text-sky-600">0 / 7</span>
+                    </div>
+                    <div class="text-center">
+                        <span class="block text-xs text-slate-400 font-bold">失誤次數</span>
+                        <span id="game-mistakes" class="text-lg font-black text-rose-500">0</span>
+                    </div>
+                    <div class="text-center bg-slate-800 text-white px-4 py-1.5 rounded-xl">
+                        <span class="block text-[10px] text-slate-300">經過時間</span>
+                        <span id="game-timer" class="text-lg font-mono font-bold">00:00</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 遊戲提示 -->
+            <div class="bg-sky-50 border border-sky-200 text-sky-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-between">
+                <span><i class="fa-solid fa-lightbulb text-amber-500 mr-1.5"></i> <strong>操作提示：</strong>請點選一張「數字比例尺」卡片，再點選一張對應的「圖示比例尺」卡片進行配對！</span>
+                <span class="hidden md:inline text-sky-600 font-bold">提示：1 公尺(m) = 100 公分(cm)，1 公里(km) = 100,000 公分(cm)</span>
+            </div>
+
+            <!-- 卡片配對區 (左右分欄或網格) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- 左側：數值/分數比例尺 -->
+                <div class="bg-white/80 backdrop-blur-sm p-4 sm:p-5 rounded-3xl shadow-sm border border-sky-100">
+                    <h3 class="text-sm font-black text-slate-600 mb-3 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center text-xs">1</span>
+                        數值比例尺（比值 / 分數）
+                    </h3>
+                    <div id="grid-text-cards" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <!-- 動態生成文字卡片 -->
+                    </div>
+                </div>
+
+                <!-- 右側：圖示比例尺 -->
+                <div class="bg-white/80 backdrop-blur-sm p-4 sm:p-5 rounded-3xl shadow-sm border border-sky-100">
+                    <h3 class="text-sm font-black text-slate-600 mb-3 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs">2</span>
+                        圖示比例尺（線段圖）
+                    </h3>
+                    <div id="grid-visual-cards" class="grid grid-cols-2 sm:grid-cols-2 gap-3">
+                        <!-- 動態生成圖示卡片 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 畫面 3：過關結算與雲端回傳 -->
+        <section id="screen-result" class="hidden bg-white rounded-3xl shadow-xl p-6 sm:p-8 border border-sky-100 max-w-2xl mx-auto w-full text-center">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 text-3xl mb-3">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-800 mb-1">恭喜完成闖關！</h2>
+            <p class="text-slate-500 text-sm mb-6">系統已為你自動生成專屬過關成績單圖片</p>
+
+            <!-- 成績單圖片預覽區 -->
+            <div class="bg-slate-100 p-3 rounded-2xl border border-slate-200 mb-6 flex flex-col items-center">
+                <img id="result-image-preview" src="" alt="過關成績單" class="max-w-full h-auto rounded-xl shadow-md border border-white">
+                <span class="text-xs text-slate-400 mt-2"><i class="fa-solid fa-image"></i> 成績單圖片預覽（可長按或點擊下方按鈕下載）</span>
+            </div>
+
+            <!-- 雲端回傳狀態區 -->
+            <div id="upload-status-box" class="mb-6 p-4 rounded-2xl border text-sm font-bold flex items-center justify-center gap-3">
+                <!-- 動態顯示上傳進度或結果 -->
+            </div>
+
+            <!-- 操作按鈕群 -->
+            <div class="flex flex-wrap justify-center gap-3">
+                <button onclick="downloadResultImage()" class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-3 px-5 rounded-xl shadow transition flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-download"></i> 下載成績單圖片
+                </button>
+                <button id="btn-retry-upload" onclick="uploadToGoogleDrive()" class="hidden bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-5 rounded-xl shadow transition flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> 重新上傳至雲端
+                </button>
+                <button onclick="returnToHome()" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-3 px-5 rounded-xl shadow transition flex items-center gap-2 text-sm">
+                    <i class="fa-solid fa-rotate-right"></i> 挑戰其他關卡
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 隱藏的 Canvas 用於繪製成績單圖片 -->
+    <canvas id="certificate-canvas" width="800" height="500" class="hidden"></canvas>
+
+    <!-- 自訂確認視窗 (取代原生 confirm) -->
+    <div id="custom-confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="text-lg font-black text-slate-800 mb-2">確定要放棄目前的進度嗎？</h3>
+            <p class="text-sm text-slate-500 mb-6">返回首頁後，目前的配對紀錄與計時將會重置。</p>
+            <div class="flex gap-3 justify-center">
+                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition">繼續遊戲</button>
+                <button onclick="executeQuit()" class="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-sm transition">確定返回</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 教師設定與 Google 雲端回傳說明 Modal -->
+    <div id="teacher-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-200 pb-4 mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="bg-amber-100 text-amber-700 p-2.5 rounded-xl">
+                        <i class="fa-solid fa-cloud-arrow-up text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-black text-slate-800">設定回傳成果至 Google 雲端資料夾說明</h3>
+                        <p class="text-xs text-slate-500">免登入、不需第三方伺服器，透過 Google Apps Script 自動接收學生過關圖片</p>
+                    </div>
+                </div>
+                <button onclick="closeTeacherModal()" class="text-slate-400 hover:text-slate-600 text-2xl p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 網址設定區塊 -->
+            <div class="bg-sky-50 border border-sky-200 rounded-2xl p-5 mb-6">
+                <label class="block text-sm font-black text-sky-900 mb-2">
+                    <i class="fa-solid fa-link"></i> 步驟一：貼上您的 Google Apps Script 網頁應用程式網址
+                </label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxxx/exec" class="flex-grow px-3.5 py-2.5 rounded-xl border border-sky-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 bg-white">
+                    <button onclick="saveGasUrl()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition shadow-sm whitespace-nowrap">
+                        儲存設定
+                    </button>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-700">
+                    <span>💡 提示：設定完成後，可點擊右側按鈕產生「專屬學生連結」，學生點開即自動綁定您的雲端資料夾！</span>
+                    <button onclick="copyShareableLink()" class="bg-white hover:bg-sky-100 text-sky-700 border border-sky-300 font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-share-nodes"></i> 複製含雲端設定的學生網址
+                    </button>
+                </div>
+                <p id="gas-save-msg" class="text-emerald-600 text-xs font-bold mt-2 hidden"></p>
+            </div>
+
+            <!-- 詳細教學步驟 -->
+            <div class="space-y-4 text-sm text-slate-700">
+                <h4 class="font-black text-base text-slate-800 border-l-4 border-amber-500 pl-3">如何取得 Google 雲端接收網址？（約 3 分鐘完成）</h4>
+                
+                <ol class="list-decimal list-inside space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                    <li>
+                        <strong>建立雲端資料夾：</strong>前往您的 <a href="https://drive.google.com" target="_blank" class="text-sky-600 underline font-bold">Google 雲端硬碟</a>，新增一個資料夾（例如：<code>比例尺闖關成果</code>）。點進該資料夾後，複製網址列最後面 <code>folders/</code> 之後的那一串<strong>「資料夾 ID」</strong>。
+                    </li>
+                    <li>
+                        <strong>建立指令碼：</strong>在雲端硬碟點擊左上角「+ 新增」→「更多」→「Google Apps Script」（若無此選項，可先開一個 Google 試算表，點上方選單「擴充功能」→「Apps Script」）。
+                    </li>
+                    <li>
+                        <strong>貼上程式碼：</strong>將編輯器內原有的程式碼全部刪除，貼上以下程式碼，並將 <code>請填入您的資料夾ID</code> 替換成步驟 1 複製的 ID：
+                        <div class="relative mt-2">
+                            <button onclick="copyGasCode()" class="absolute top-2 right-2 bg-slate-700 hover:bg-slate-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1">
+                                <i class="fa-regular fa-copy"></i> <span id="copy-code-text">複製程式碼</span>
+                            </button>
+                            <pre id="gas-code-block" class="bg-slate-800 text-emerald-300 p-4 rounded-xl text-xs overflow-x-auto font-mono leading-relaxed">function doPost(e) {
+  try {
+    // 1. 請將下方引號內的文字替換為您的 Google 雲端資料夾 ID
+    var folderId = "請填入您的資料夾ID"; 
+    
+    var data = JSON.parse(e.postData.contents);
+    var base64Data = data.image.split(',')[1];
+    var decoded = Utilities.base64Decode(base64Data);
+    var blob = Utilities.newBlob(decoded, "image/png", data.filename);
+    
+    var folder = DriveApp.getFolderById(folderId);
+    var file = folder.createFile(blob);
+    
+    return ContentService.createTextOutput(JSON.stringify({
+      "status": "success",
+      "fileUrl": file.getUrl()
+    })).setMimeType(ContentService.MimeType.JSON);
+    
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({
+      "status": "error",
+      "message": error.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}</pre>
+                        </div>
+                    </li>
+                    <li>
+                        <strong>部署為網頁應用程式：</strong>
+                        <ul class="list-disc list-inside pl-5 mt-1 space-y-1 text-slate-600">
+                            <li>點擊右上角藍色按鈕<strong>「部署」</strong> → <strong>「新增部署作業」</strong>。</li>
+                            <li>左側齒輪選擇類型為<strong>「網頁應用程式」</strong>。</li>
+                            <li>「執行身分」選擇：<strong>我 (您的帳號)</strong>。</li>
+                            <li>「誰可以存取」<strong>務必選擇：所有人 (Anyone)</strong>（這樣學生免登入 Google 帳號也能上傳圖片）。</li>
+                            <li>點擊「部署」並完成權限審查，最後複製產生的<strong>「網頁應用程式網址」</strong>貼回上方欄位即可！</li>
+                        </ul>
+                    </li>
+                </ol>
+            </div>
+
+            <div class="mt-6 text-right">
+                <button onclick="closeTeacherModal()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition">
+                    關閉視窗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 頁尾 -->
+    <footer class="text-center py-4 text-xs text-slate-500">
+        數學互動教學遊戲・找出相同的比例尺
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. 遊戲題庫資料設計
+        // ==========================================
+        // 基礎關卡：完全對應圖片中的 7 組比例尺（並修正原圖重複項為 1:50 的圖示）
+        const BASIC_LEVEL_DATA = [
+            { id: 'b1', textType: 'ratio', text: '1 : 1000', unit: 'm', stepValue: 10, segments: 2, desc: '1公分代表10公尺' },
+            { id: 'b2', textType: 'ratio', text: '1 : 500',  unit: 'm', stepValue: 5,  segments: 2, desc: '1公分代表5公尺' },
+            { id: 'b3', textType: 'ratio', text: '1 : 20',   unit: 'cm', stepValue: 20, segments: 2, desc: '1公分代表20公分' },
+            { id: 'b4', textType: 'frac',  num: '1', den: '2000', unit: 'm', stepValue: 20, segments: 2, desc: '1公分代表20公尺' },
+            { id: 'b5', textType: 'frac',  num: '1', den: '800',  unit: 'm', stepValue: 8,  segments: 2, desc: '1公分代表8公尺' },
+            { id: 'b6', textType: 'frac',  num: '1', den: '1000', unit: 'm', stepValue: 10, segments: 3, desc: '1公分代表10公尺(3格)' },
+            { id: 'b7', textType: 'frac',  num: '1', den: '50',   unit: 'cm', stepValue: 50, segments: 2, desc: '1公分代表50公分' }
+        ];
+
+        // 挑戰關卡：8 組進階比例尺（加入公里 km、2公分一格等變化）
+        const CHALLENGE_LEVEL_DATA = [
+            { id: 'c1', textType: 'ratio', text: '1 : 50000',  unit: 'km', stepValue: 0.5, segments: 2, desc: '1cm=500m=0.5km' },
+            { id: 'c2', textType: 'frac',  num: '1', den: '100000', unit: 'km', stepValue: 1,   segments: 3, desc: '1cm=1km' },
+            { id: 'c3', textType: 'ratio', text: '1 : 25000',  unit: 'm',  stepValue: 250, segments: 2, desc: '1cm=250m' },
+            { id: 'c4', textType: 'frac',  num: '1', den: '400',    unit: 'm',  stepValue: 4,   segments: 3, desc: '1cm=4m' },
+            { id: 'c5', textType: 'ratio', text: '1 : 200000', unit: 'km', stepValue: 2,   segments: 2, desc: '1cm=2km' },
+            { id: 'c6', textType: 'frac',  num: '1', den: '250',    unit: 'cm', stepValue: 250, segments: 2, desc: '1cm=250cm' },
+            { id: 'c7', textType: 'ratio', text: '1 : 1500',   unit: 'm',  stepValue: 15,  segments: 2, desc: '1cm=15m' },
+            { id: 'c8', textType: 'frac',  num: '1', den: '5000',   unit: 'm',  stepValue: 50,  segments: 3, desc: '1cm=50m' }
+        ];
+
+        // ==========================================
+        // 2. 遊戲狀態變數
+        // ==========================================
+        let currentLevel = 'basic'; // 'basic' or 'challenge'
+        let studentInfo = { className: '', seat: '', name: '' };
+        let selectedTextCard = null;
+        let selectedVisualCard = null;
+        let matchedCount = 0;
+        let totalPairs = 0;
+        let mistakeCount = 0;
+        let startTime = null;
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+        let isProcessingMatch = false;
+        let generatedImageDataUrl = '';
+        let gasWebAppUrl = '';
+
+        // ==========================================
+        // 3. 初始化與網址參數讀取 (支援老師分享專屬網址)
+        // ==========================================
+        window.onload = function() {
+            // 檢查網址是否帶有 ?gas=... 參數
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramGas = urlParams.get('gas');
+            
+            if (paramGas) {
+                gasWebAppUrl = decodeURIComponent(paramGas);
+                localStorage.setItem('scale_game_gas_url', gasWebAppUrl);
+            } else {
+                gasWebAppUrl = localStorage.getItem('scale_game_gas_url') || '';
+            }
+
+            // 載入先前輸入過的學生姓名（方便連續挑戰兩關）
+            const savedStudent = JSON.parse(localStorage.getItem('scale_game_student') || '{}');
+            if (savedStudent.className) document.getElementById('student-class').value = savedStudent.className;
+            if (savedStudent.seat) document.getElementById('student-seat').value = savedStudent.seat;
+            if (savedStudent.name) document.getElementById('student-name').value = savedStudent.name;
+
+            updateCloudStatusUI();
+        };
+
+        function updateCloudStatusUI() {
+            const badge = document.getElementById('cloud-status-badge');
+            const inputField = document.getElementById('gas-url-input');
+            if (inputField) inputField.value = gasWebAppUrl;
+
+            if (gasWebAppUrl && gasWebAppUrl.startsWith('https://script.google.com/')) {
+                badge.innerHTML = `
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                    <span class="text-emerald-700 font-bold">雲端回傳已就緒：過關後將自動傳送成績單至老師的 Google 雲端</span>
+                `;
+            } else {
+                badge.innerHTML = `
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                    <span>雲端回傳未設定（過關後可下載成績單圖片，或請老師點擊右上角設定）</span>
+                `;
+            }
+        }
+
+        // ==========================================
+        // 4. 繪製比例尺 SVG 圖示
+        // ==========================================
+        function createScaleBarSVG(item) {
+            // 每一格固定視覺寬度 55px，總寬度依格數調整
+            const segWidth = 58;
+            const totalBarWidth = segWidth * item.segments;
+            const startX = 25;
+            const svgWidth = totalBarWidth + 65;
+            const barY = 34;
+            const barHeight = 10;
+
+            let segmentsSVG = '';
+            let ticksSVG = '';
+
+            // 畫出黑白相間的長條格子與刻度數字
+            for (let i = 0; i <= item.segments; i++) {
+                const x = startX + i * segWidth;
+                // 處理浮點數精度 (如 0.5, 1.0, 1.5)
+                const val = Math.round((i * item.stepValue) * 10) / 10;
+                const label = (i === item.segments) ? `${val}${item.unit}` : `${val}`;
+
+                // 刻度數字
+                ticksSVG += `<text x="${x}" y="${barY - 7}" font-size="13" font-weight="bold" fill="#1e293b" text-anchor="${i === item.segments ? 'start' : 'middle'}" dx="${i === item.segments ? '-4' : '0'}">${label}</text>`;
+
+                // 畫長方形區塊
+                if (i < item.segments) {
+                    const fillColor = (i % 2 === 0) ? '#1e293b' : '#ffffff';
+                    segmentsSVG += `<rect x="${x}" y="${barY}" width="${segWidth}" height="${barHeight}" fill="${fillColor}" stroke="#1e293b" stroke-width="2"/>`;
+                }
+            }
+
+            // 畫出底部「1公分」標示線 (第一格下方)
+            const rulerY = barY + barHeight + 14;
+            const rulerSVG = `
+                <line x1="${startX}" y1="${barY + barHeight + 3}" x2="${startX}" y2="${rulerY + 4}" stroke="#ef4444" stroke-width="1.5"/>
+                <line x1="${startX + segWidth}" y1="${barY + barHeight + 3}" x2="${startX + segWidth}" y2="${rulerY + 4}" stroke="#ef4444" stroke-width="1.5"/>
+                <line x1="${startX}" y1="${rulerY}" x2="${startX + segWidth}" y2="${rulerY}" stroke="#ef4444" stroke-width="1.5"/>
+                <text x="${startX + segWidth / 2}" y="${rulerY + 13}" font-size="11" font-weight="bold" fill="#ef4444" text-anchor="middle">1cm</text>
+            `;
+
+            return `
+                <svg viewBox="0 0 ${svgWidth} 78" class="w-full h-16 max-w-[230px] mx-auto overflow-visible">
+                    ${ticksSVG}
+                    ${segmentsSVG}
+                    ${rulerSVG}
+                </svg>
+            `;
+        }
+
+        // ==========================================
+        // 5. 遊戲流程控制
+        // ==========================================
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function startGame(level) {
+            const nameInput = document.getElementById('student-name').value.trim();
+            const classInput = document.getElementById('student-class').value.trim();
+            const seatInput = document.getElementById('student-seat').value.trim();
+            const errorEl = document.getElementById('input-error');
+
+            if (!nameInput) {
+                errorEl.classList.remove('hidden');
+                document.getElementById('student-name').focus();
+                return;
+            }
+            errorEl.classList.add('hidden');
+
+            // 儲存學生資訊
+            studentInfo = {
+                className: classInput || '未填班級',
+                seat: seatInput || '-',
+                name: nameInput
+            };
+            localStorage.setItem('scale_game_student', JSON.stringify({
+                className: classInput,
+                seat: seatInput,
+                name: nameInput
+            }));
+
+            // 初始化遊戲狀態
+            currentLevel = level;
+            const dataset = (level === 'basic') ? BASIC_LEVEL_DATA : CHALLENGE_LEVEL_DATA;
+            totalPairs = dataset.length;
+            matchedCount = 0;
+            mistakeCount = 0;
+            selectedTextCard = null;
+            selectedVisualCard = null;
+            isProcessingMatch = false;
+
+            // 更新 UI 標題與狀態
+            const levelBadge = document.getElementById('game-level-badge');
+            if (level === 'basic') {
+                levelBadge.textContent = '基礎關卡';
+                levelBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700';
+            } else {
+                levelBadge.textContent = '挑戰關卡';
+                levelBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-md bg-purple-100 text-purple-700';
+            }
+
+            document.getElementById('game-player-info').textContent = `${studentInfo.className} ${studentInfo.seat}號 ${studentInfo.name}`;
+            updateGameStatsUI();
+
+            // 渲染卡片
+            renderCards(dataset);
+
+            // 切換畫面
+            document.getElementById('screen-home').classList.add('hidden');
+            document.getElementById('screen-result').classList.add('hidden');
+            document.getElementById('screen-game').classList.remove('hidden');
+
+            // 啟動計時器
+            startTimer();
+        }
+
+        function renderCards(dataset) {
+            const textGrid = document.getElementById('grid-text-cards');
+            const visualGrid = document.getElementById('grid-visual-cards');
+            textGrid.innerHTML = '';
+            visualGrid.innerHTML = '';
+
+            // 隨機打亂左右兩邊的順序
+            const shuffledText = shuffleArray(dataset);
+            const shuffledVisual = shuffleArray(dataset);
+
+            // 建立數值卡片
+            shuffledText.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'game-card bg-white border-2 border-slate-200 rounded-2xl p-4 flex items-center justify-center min-h-[96px] shadow-sm text-xl sm:text-2xl font-black text-slate-800';
+                card.dataset.id = item.id;
+                card.dataset.type = 'text';
+
+                if (item.textType === 'ratio') {
+                    card.innerHTML = `<span>${item.text}</span>`;
+                } else {
+                    card.innerHTML = `
+                        <div class="fraction">
+                            <span class="num">${item.num}</span>
+                            <span class="den">${item.den}</span>
+                        </div>
+                    `;
+                }
+
+                card.addEventListener('click', () => handleCardClick(card, 'text'));
+                textGrid.appendChild(card);
+            });
+
+            // 建立圖示卡片
+            shuffledVisual.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'game-card bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-center min-h-[96px] shadow-sm';
+                card.dataset.id = item.id;
+                card.dataset.type = 'visual';
+                card.innerHTML = createScaleBarSVG(item);
+
+                card.addEventListener('click', () => handleCardClick(card, 'visual'));
+                visualGrid.appendChild(card);
+            });
+        }
+
+        function handleCardClick(card, type) {
+            if (isProcessingMatch || card.classList.contains('matched')) return;
+
+            // 處理選取狀態切換
+            if (type === 'text') {
+                if (selectedTextCard === card) {
+                    card.classList.remove('selected');
+                    selectedTextCard = null;
+                    return;
+                }
+                if (selectedTextCard) selectedTextCard.classList.remove('selected');
+                selectedTextCard = card;
+                card.classList.add('selected');
+            } else {
+                if (selectedVisualCard === card) {
+                    card.classList.remove('selected');
+                    selectedVisualCard = null;
+                    return;
+                }
+                if (selectedVisualCard) selectedVisualCard.classList.remove('selected');
+                selectedVisualCard = card;
+                card.classList.add('selected');
+            }
+
+            // 如果左右各選了一張，進行比對
+            if (selectedTextCard && selectedVisualCard) {
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            isProcessingMatch = true;
+            const isMatch = selectedTextCard.dataset.id === selectedVisualCard.dataset.id;
+
+            if (isMatch) {
+                // 配對成功
+                selectedTextCard.classList.remove('selected');
+                selectedVisualCard.classList.remove('selected');
+                selectedTextCard.classList.add('matched');
+                selectedVisualCard.classList.add('matched');
+
+                // 加上打勾小圖示
+                const checkBadge = `<div class="absolute top-1.5 right-1.5 w-5 h-5 bg-emerald-500 text-white rounded-full flex items-center justify-center text-xs"><i class="fa-solid fa-check"></i></div>`;
+                selectedTextCard.style.position = 'relative';
+                selectedVisualCard.style.position = 'relative';
+                selectedTextCard.insertAdjacentHTML('beforeend', checkBadge);
+                selectedVisualCard.insertAdjacentHTML('beforeend', checkBadge);
+
+                matchedCount++;
+                selectedTextCard = null;
+                selectedVisualCard = null;
+                isProcessingMatch = false;
+                updateGameStatsUI();
+
+                // 檢查是否全部過關
+                if (matchedCount === totalPairs) {
+                    setTimeout(handleLevelComplete, 400);
+                }
+            } else {
+                // 配對失敗
+                mistakeCount++;
+                updateGameStatsUI();
+                selectedTextCard.classList.add('error');
+                selectedVisualCard.classList.add('error');
+
+                setTimeout(() => {
+                    selectedTextCard.classList.remove('selected', 'error');
+                    selectedVisualCard.classList.remove('selected', 'error');
+                    selectedTextCard = null;
+                    selectedVisualCard = null;
+                    isProcessingMatch = false;
+                }, 550);
+            }
+        }
+
+        function updateGameStatsUI() {
+            document.getElementById('game-progress').textContent = `${matchedCount} / ${totalPairs}`;
+            document.getElementById('game-mistakes').textContent = mistakeCount;
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            elapsedSeconds = 0;
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                elapsedSeconds++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+            const secs = String(elapsedSeconds % 60).padStart(2, '0');
+            document.getElementById('game-timer').textContent = `${mins}:${secs}`;
+        }
+
+        function formatTimeText(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return mins > 0 ? `${mins} 分 ${secs} 秒` : `${secs} 秒`;
+        }
+
+        // ==========================================
+        // 6. 過關結算：生成圖片與回傳 Google 雲端
+        // ==========================================
+        function handleLevelComplete() {
+            clearInterval(timerInterval);
+
+            // 施放慶祝彩帶
+            if (typeof confetti === 'function') {
+                confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+            }
+
+            // 繪製成績單圖片
+            generateCertificateImage();
+
+            // 切換至結算畫面
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('screen-result').classList.remove('hidden');
+
+            // 執行雲端上傳
+            uploadToGoogleDrive();
+        }
+
+        function generateCertificateImage() {
+            const canvas = document.getElementById('certificate-canvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // 1. 背景漸層
+            const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+            if (currentLevel === 'basic') {
+                bgGrad.addColorStop(0, '#ecfdf5');
+                bgGrad.addColorStop(1, '#d1fae5');
+            } else {
+                bgGrad.addColorStop(0, '#eef2ff');
+                bgGrad.addColorStop(1, '#e0e7ff');
+            }
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // 2. 白色卡片內框
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(35, 35, w - 70, h - 70, 24);
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = currentLevel === 'basic' ? '#10b981' : '#6366f1';
+            ctx.stroke();
+
+            // 3. 頂部標題橫幅
+            ctx.fillStyle = currentLevel === 'basic' ? '#10b981' : '#6366f1';
+            ctx.beginPath();
+            ctx.roundRect(35, 35, w - 70, 85, [24, 24, 0, 0]);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 32px "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('找出相同的比例尺・闖關過關證明', w / 2, 90);
+
+            // 4. 關卡徽章
+            const levelTitle = currentLevel === 'basic' ? '【 基礎關卡 7題全對 】' : '【 挑戰關卡 8題全對 】';
+            ctx.fillStyle = currentLevel === 'basic' ? '#047857' : '#4338ca';
+            ctx.font = 'bold 26px "Noto Sans TC", sans-serif';
+            ctx.fillText(levelTitle, w / 2, 175);
+
+            // 5. 學生資訊
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 30px "Noto Sans TC", sans-serif';
+            ctx.fillText(`${studentInfo.className}   ${studentInfo.seat} 號   ${studentInfo.name}`, w / 2, 240);
+
+            // 6. 成績數據框
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.roundRect(110, 275, w - 220, 105, 16);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.stroke();
+
+            // 左欄：花費時間
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+            ctx.fillText('完成時間', w * 0.33, 315);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 28px "Noto Sans TC", sans-serif';
+            ctx.fillText(formatTimeText(elapsedSeconds), w * 0.33, 355);
+
+            // 分隔線
+            ctx.beginPath();
+            ctx.moveTo(w / 2, 295);
+            ctx.lineTo(w / 2, 360);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.stroke();
+
+            // 右欄：失誤次數 & 評價
+            const stars = mistakeCount === 0 ? '★★★ 完美通關' : (mistakeCount <= 2 ? '★★☆ 表現優異' : '★☆☆ 成功過關');
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+            ctx.fillText(`失誤次數：${mistakeCount} 次`, w * 0.67, 315);
+            ctx.fillStyle = '#d97706';
+            ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+            ctx.fillText(stars, w * 0.67, 355);
+
+            // 7. 底部時間戳記
+            const now = new Date();
+            const timeStr = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '16px "Noto Sans TC", sans-serif';
+            ctx.fillText(`完成時間戳記：${timeStr}`, w / 2, 425);
+
+            // 輸出為 PNG DataURL 並顯示在預覽圖
+            generatedImageDataUrl = canvas.toDataURL('image/png');
+            document.getElementById('result-image-preview').src = generatedImageDataUrl;
+        }
+
+        function downloadResultImage() {
+            if (!generatedImageDataUrl) return;
+            const levelName = currentLevel === 'basic' ? '基礎關卡' : '挑戰關卡';
+            const filename = `${studentInfo.className}_${studentInfo.seat}_${studentInfo.name}_${levelName}.png`;
+            
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = generatedImageDataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        async function uploadToGoogleDrive() {
+            const statusBox = document.getElementById('upload-status-box');
+            const retryBtn = document.getElementById('btn-retry-upload');
+            retryBtn.classList.add('hidden');
+
+            // 檢查是否有設定 Google Apps Script 網址
+            if (!gasWebAppUrl || !gasWebAppUrl.startsWith('https://script.google.com/')) {
+                statusBox.className = 'mb-6 p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-bold flex items-center justify-center gap-3';
+                statusBox.innerHTML = `
+                    <i class="fa-solid fa-circle-info text-lg"></i>
+                    <span>尚未設定老師的 Google 雲端接收網址，請點擊下方「下載成績單圖片」自行繳交。</span>
+                `;
+                return;
+            }
+
+            // 顯示上傳中動畫
+            statusBox.className = 'mb-6 p-4 rounded-2xl border border-sky-200 bg-sky-50 text-sky-800 text-sm font-bold flex items-center justify-center gap-3';
+            statusBox.innerHTML = `
+                <i class="fa-solid fa-spinner fa-spin text-lg text-sky-600"></i>
+                <span>正在將過關成績單圖片傳送至老師的 Google 雲端資料夾，請稍候...</span>
+            `;
+
+            const levelName = currentLevel === 'basic' ? '基礎關卡' : '挑戰關卡';
+            const filename = `${studentInfo.className}_${studentInfo.seat}_${studentInfo.name}_${levelName}.png`;
+
+            try {
+                // 使用 text/plain 避免觸發瀏覽器複雜的 CORS OPTIONS 預檢請求，GAS 的 doPost 可正常解析 JSON 字串
+                const response = await fetch(gasWebAppUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=utf-8'
+                    },
+                    body: JSON.stringify({
+                        filename: filename,
+                        image: generatedImageDataUrl,
+                        student: studentInfo,
+                        level: levelName,
+                        timeSeconds: elapsedSeconds,
+                        mistakes: mistakeCount
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    statusBox.className = 'mb-6 p-4 rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-bold flex items-center justify-center gap-3';
+                    statusBox.innerHTML = `
+                        <i class="fa-solid fa-cloud-check text-xl text-emerald-600"></i>
+                        <span>太棒了！過關圖片已成功自動回傳至老師的 Google 雲端資料夾！</span>
+                    `;
+                } else {
+                    throw new Error(result.message || '雲端腳本回傳錯誤');
+                }
+            } catch (error) {
+                console.error('上傳失敗:', error);
+                statusBox.className = 'mb-6 p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm font-bold flex flex-col items-center justify-center gap-1';
+                statusBox.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-xmark text-lg"></i>
+                        <span>雲端回傳失敗，請檢查網路或請老師確認雲端權限設定。</span>
+                    </div>
+                    <span class="text-xs font-normal text-rose-600">您也可以先點擊下方「下載成績單圖片」保存紀錄！</span>
+                `;
+                retryBtn.classList.remove('hidden');
+            }
+        }
+
+        // ==========================================
+        // 7. 導覽與彈出視窗控制
+        // ==========================================
+        function confirmQuit() {
+            document.getElementById('custom-confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('custom-confirm-modal').classList.add('hidden');
+        }
+
+        function executeQuit() {
+            closeConfirmModal();
+            clearInterval(timerInterval);
+            returnToHome();
+        }
+
+        function returnToHome() {
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('screen-result').classList.add('hidden');
+            document.getElementById('screen-home').classList.remove('hidden');
+        }
+
+        // 教師設定視窗控制
+        function openTeacherModal() {
+            document.getElementById('gas-url-input').value = gasWebAppUrl;
+            document.getElementById('gas-save-msg').classList.add('hidden');
+            document.getElementById('teacher-modal').classList.remove('hidden');
+        }
+
+        function closeTeacherModal() {
+            document.getElementById('teacher-modal').classList.add('hidden');
+        }
+
+        function saveGasUrl() {
+            const inputVal = document.getElementById('gas-url-input').value.trim();
+            const msgEl = document.getElementById('gas-save-msg');
+            
+            if (inputVal && !inputVal.startsWith('https://script.google.com/')) {
+                msgEl.textContent = '⚠️ 網址格式似乎不正確，請確認是否為 https://script.google.com/... 開頭的網址。';
+                msgEl.className = 'text-amber-600 text-xs font-bold mt-2';
+                msgEl.classList.remove('hidden');
+                return;
+            }
+
+            gasWebAppUrl = inputVal;
+            localStorage.setItem('scale_game_gas_url', gasWebAppUrl);
+            updateCloudStatusUI();
+
+            msgEl.textContent = inputVal ? '✅ 已成功儲存雲端接收網址！' : 'ℹ️ 已清除雲端接收網址設定。';
+            msgEl.className = 'text-emerald-600 text-xs font-bold mt-2';
+            msgEl.classList.remove('hidden');
+        }
+
+        function copyToClipboardFallback(text, callback) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                if (callback) callback();
+            } catch (err) {
+                console.error('複製失敗', err);
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function copyGasCode() {
+            const codeText = document.getElementById('gas-code-block').innerText;
+            copyToClipboardFallback(codeText, () => {
+                const btnText = document.getElementById('copy-code-text');
+                btnText.textContent = '已複製！';
+                setTimeout(() => { btnText.textContent = '複製程式碼'; }, 2000);
+            });
+        }
+
+        function copyShareableLink() {
+            const inputVal = document.getElementById('gas-url-input').value.trim();
+            const msgEl = document.getElementById('gas-save-msg');
+
+            if (!inputVal) {
+                msgEl.textContent = '⚠️ 請先在上方輸入您的 Google Apps Script 網址，再複製學生專屬連結！';
+                msgEl.className = 'text-amber-600 text-xs font-bold mt-2';
+                msgEl.classList.remove('hidden');
+                return;
+            }
+
+            saveGasUrl();
+            const baseUrl = window.location.href.split('?')[0];
+            const shareUrl = `${baseUrl}?gas=${encodeURIComponent(inputVal)}`;
+
+            copyToClipboardFallback(shareUrl, () => {
+                msgEl.textContent = '✅ 已複製「專屬學生連結」！學生開啟此連結過關後，圖片將自動傳入您的雲端資料夾。';
+                msgEl.className = 'text-emerald-600 text-xs font-bold mt-2';
+                msgEl.classList.remove('hidden');
+            });
+        }
+    </script>
+</body>
+</html>
